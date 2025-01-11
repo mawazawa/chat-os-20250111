@@ -15,6 +15,10 @@ export class AIServiceError extends Error {
   }
 }
 
+export interface StreamConfig extends AIConfig {
+  onToken: (token: string) => Promise<void>;
+}
+
 export class AIService {
   private static instance: AIService;
   private providers: Map<AIProvider, any>;
@@ -152,6 +156,66 @@ export class AIService {
     }
   }
 
+  public async generateStreamingResponse(
+    message: string,
+    config: Partial<StreamConfig> = {}
+  ): Promise<AIResponse> {
+    console.log('🌊 Generating streaming response...', { message, config });
+    const startTime = Date.now();
+
+    const provider = config.provider ||
+      (process.env.NEXT_PUBLIC_DEFAULT_PROVIDER as AIProvider) ||
+      'openai';
+
+    console.log(`🔍 Using provider: ${provider}`);
+    const providerInstance = this.providers.get(provider);
+
+    if (!providerInstance) {
+      console.error(`❌ Provider ${provider} not initialized`);
+      throw new AIServiceError(`Provider ${provider} not initialized or supported`, provider);
+    }
+
+    try {
+      let response: AIResponse;
+
+      console.log(`🔄 Processing streaming request with ${provider}...`);
+      switch (provider) {
+        case 'openai':
+          response = await this.handleOpenAIStreamingRequest(providerInstance, message, config);
+          break;
+        case 'anthropic':
+          response = await this.handleAnthropicStreamingRequest(providerInstance, message, config);
+          break;
+        case 'gemini':
+          response = await this.handleGeminiStreamingRequest(providerInstance, message, config);
+          break;
+        default:
+          throw new AIServiceError(`Provider ${provider} not implemented for streaming`, provider);
+      }
+
+      const latency = Date.now() - startTime;
+      response.metadata = {
+        ...response.metadata,
+        latency,
+        timestamp: Date.now(),
+      };
+
+      console.log('✅ Streaming response completed', {
+        provider,
+        latency,
+      });
+
+      return response;
+    } catch (error: unknown) {
+      console.error(`❌ Streaming error with ${provider}:`, error);
+      throw new AIServiceError(
+        `Failed to generate streaming response with ${provider}: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        provider,
+        error
+      );
+    }
+  }
+
   private async handleOpenAIRequest(
     openai: OpenAI,
     message: string,
@@ -186,6 +250,47 @@ export class AIService {
     };
   }
 
+  private async handleOpenAIStreamingRequest(
+    openai: OpenAI,
+    message: string,
+    config: Partial<StreamConfig>
+  ): Promise<AIResponse> {
+    console.log('🔄 Processing OpenAI streaming request...');
+
+    const stream = await openai.chat.completions.create({
+      model: config.model || process.env.NEXT_PUBLIC_OPENAI_MODEL || 'gpt-3.5-turbo',
+      messages: [{ role: 'user', content: message }],
+      temperature: config.temperature ?? this.defaultConfig.temperature,
+      max_tokens: config.maxTokens ?? this.defaultConfig.maxTokens,
+      top_p: config.topP ?? this.defaultConfig.topP,
+      presence_penalty: config.presencePenalty ?? this.defaultConfig.presencePenalty,
+      frequency_penalty: config.frequencyPenalty ?? this.defaultConfig.frequencyPenalty,
+      stream: true,
+    });
+
+    let fullText = '';
+    let usage = {
+      promptTokens: 0,
+      completionTokens: 0,
+      totalTokens: 0,
+    };
+
+    for await (const chunk of stream) {
+      const content = chunk.choices[0]?.delta?.content;
+      if (content) {
+        fullText += content;
+        if (config.onToken) {
+          await config.onToken(content);
+        }
+      }
+    }
+
+    return {
+      text: fullText,
+      metadata: { usage },
+    };
+  }
+
   private async handleAnthropicRequest(
     anthropic: Anthropic,
     message: string,
@@ -215,6 +320,47 @@ export class AIService {
     };
   }
 
+  private async handleAnthropicStreamingRequest(
+    anthropic: Anthropic,
+    message: string,
+    config: Partial<StreamConfig>
+  ): Promise<AIResponse> {
+    console.log('🔄 Processing Anthropic streaming request...');
+
+    const response = await anthropic.messages.create({
+      model: config.model || process.env.NEXT_PUBLIC_ANTHROPIC_MODEL || 'claude-2',
+      messages: [{ role: 'user', content: message }],
+      max_tokens: config.maxTokens ?? this.defaultConfig.maxTokens,
+      temperature: config.temperature ?? this.defaultConfig.temperature,
+    });
+
+    // Since Anthropic's streaming is not directly supported in the same way,
+    // we'll simulate streaming by splitting the response
+    const text = response.content[0].text;
+    const chunks = text.split(' ');
+    let fullText = '';
+
+    for (const chunk of chunks) {
+      fullText += chunk + ' ';
+      if (config.onToken) {
+        await config.onToken(chunk + ' ');
+      }
+      // Add a small delay to simulate streaming
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+
+    return {
+      text: fullText.trim(),
+      metadata: {
+        usage: {
+          totalTokens: (response.usage?.input_tokens ?? 0) + (response.usage?.output_tokens ?? 0),
+          promptTokens: response.usage?.input_tokens ?? 0,
+          completionTokens: response.usage?.output_tokens ?? 0,
+        },
+      },
+    };
+  }
+
   private async handleGeminiRequest(
     genAI: GoogleGenerativeAI,
     message: string,
@@ -231,6 +377,42 @@ export class AIService {
 
     return {
       text: response.text(),
+      metadata: {
+        timestamp: Date.now(),
+      },
+    };
+  }
+
+  private async handleGeminiStreamingRequest(
+    genAI: GoogleGenerativeAI,
+    message: string,
+    config: Partial<StreamConfig>
+  ): Promise<AIResponse> {
+    console.log('🔄 Processing Gemini streaming request...');
+
+    const model = genAI.getGenerativeModel({
+      model: config.model || process.env.NEXT_PUBLIC_GEMINI_MODEL || 'gemini-pro'
+    });
+
+    const result = await model.generateContent(message);
+    const text = result.response.text();
+    let fullText = '';
+
+    // Since Gemini's streaming is not directly supported in the same way,
+    // we'll simulate streaming by splitting the response
+    const chunks = text.split(' ');
+
+    for (const chunk of chunks) {
+      fullText += chunk + ' ';
+      if (config.onToken) {
+        await config.onToken(chunk + ' ');
+      }
+      // Add a small delay to simulate streaming
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+
+    return {
+      text: fullText.trim(),
       metadata: {
         timestamp: Date.now(),
       },

@@ -1,69 +1,88 @@
-import { StreamService } from '@/lib/services/stream-service';
-import { StreamConfig } from '@/types/ai';
 import { NextResponse } from 'next/server';
+import { AIService } from '@/lib/services/ai-service';
+import { AIConfig } from '@/types/ai';
+import { headers } from 'next/headers';
 
-/**
- * API Route for streaming chat responses
- * Uses Server-Sent Events (SSE) for real-time streaming
- *
- * Educational notes:
- * 1. We use Response.body instead of NextResponse because:
- *    - It gives us direct access to the underlying stream
- *    - Better control over the streaming process
- *    - More efficient for real-time data
- *
- * 2. Headers are important:
- *    - 'Content-Type: text/event-stream' tells the client to expect streaming data
- *    - 'Cache-Control: no-cache' prevents caching of stream data
- *    - 'Connection: keep-alive' maintains the connection
- */
+export const runtime = 'edge';
+export const maxDuration = 60;
+
 export async function POST(req: Request) {
-  console.log('📡 Streaming request received');
-
-  // Validate request
-  if (!req.body) {
-    return NextResponse.json(
-      { error: 'Request body is required' },
-      { status: 400 }
-    );
-  }
+  const headersList = headers();
+  console.log('📨 Received streaming chat request');
 
   try {
-    const config: StreamConfig = await req.json();
+    const body = await req.json();
+    console.log('📦 Request body:', body);
 
-    // Validate config
-    if (!config.message) {
+    const { message, config } = body;
+
+    // Validate request
+    if (!message) {
+      console.log('❌ Missing message in request');
       return NextResponse.json(
         { error: 'Message is required' },
         { status: 400 }
       );
     }
 
-    // Get stream service instance
-    const streamService = StreamService.getInstance();
-    console.log('🔄 Creating stream with config:', {
-      provider: config.provider,
-      model: config.model,
-      message: config.message.substring(0, 100) + '...' // Log truncated message
-    });
+    // Rate limiting check (if needed)
+    const clientIp = headersList.get('x-forwarded-for') || 'unknown';
+    console.log('🔒 Client IP:', clientIp);
 
-    // Create the stream
-    const stream = streamService.createStream(config);
+    console.log('🔄 Getting AI service instance');
+    const aiService = AIService.getInstance();
 
-    // Return the stream with appropriate headers
-    return new Response(stream as any, {
+    // Create a new TransformStream for streaming
+    const stream = new TransformStream();
+    const writer = stream.writable.getWriter();
+    const encoder = new TextEncoder();
+
+    // Start streaming response
+    console.log('🚀 Starting stream');
+
+    // Handle the streaming in a separate async context
+    (async () => {
+      try {
+        const response = await aiService.generateStreamingResponse(message, {
+          ...config as Partial<AIConfig>,
+          maxTokens: config?.maxTokens ?? 1000,
+          onToken: async (token: string) => {
+            await writer.write(encoder.encode(`data: ${JSON.stringify({ token })}\n\n`));
+          }
+        });
+
+        // Send the final message
+        await writer.write(
+          encoder.encode(`data: ${JSON.stringify({ done: true, ...response })}\n\n`)
+        );
+      } catch (error) {
+        console.error('❌ Streaming Error:', error);
+        await writer.write(
+          encoder.encode(
+            `data: ${JSON.stringify({
+              error: error instanceof Error ? error.message : 'Stream failed',
+              done: true
+            })}\n\n`
+          )
+        );
+      } finally {
+        await writer.close();
+      }
+    })();
+
+    return new Response(stream.readable, {
       headers: {
         'Content-Type': 'text/event-stream',
         'Cache-Control': 'no-cache',
         'Connection': 'keep-alive',
       },
     });
-
   } catch (error) {
-    console.error('❌ Streaming error:', error);
+    console.error('❌ API Error:', error);
     return NextResponse.json(
       {
-        error: error instanceof Error ? error.message : 'Failed to create stream',
+        error: error instanceof Error ? error.message : 'Failed to process message',
+        timestamp: new Date().toISOString(),
       },
       { status: 500 }
     );
