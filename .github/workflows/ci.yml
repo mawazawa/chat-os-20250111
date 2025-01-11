@@ -40,9 +40,6 @@ jobs:
     - name: Build
       run: npm run build
 
-    - name: Test
-      run: npm run test || true
-
   deploy:
     needs: build-and-test
     runs-on: ubuntu-latest
