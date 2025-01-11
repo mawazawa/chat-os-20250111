@@ -1,36 +1,107 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# AI Chat Platform
+
+A modern, full-featured AI chat platform built with Next.js 14, featuring streaming responses, multiple AI providers, and a beautiful UI.
+
+## Features
+
+- 🤖 Multiple AI Provider Support
+  - Anthropic (Claude)
+  - OpenAI (GPT)
+  - Google (Gemini)
+- 🌊 Streaming Responses
+  - Real-time message streaming
+  - Typing indicators
+  - Error handling
+- 🎨 Modern UI/UX
+  - Responsive design
+  - Dark mode support
+  - Beautiful animations
+- 🛠 Advanced Features
+  - PDF viewing capability
+  - Canvas drawing support
+  - Tool system integration
+- 💼 Business Ready
+  - Landing page
+  - Pricing plans
+  - Testimonials
+  - Demo section
+
+## Tech Stack
+
+- **Framework**: Next.js 14 (App Router)
+- **Styling**: Tailwind CSS
+- **Animations**: Framer Motion
+- **AI Integration**: Various AI Provider SDKs
+- **UI Components**: Custom components with Tailwind
 
 ## Getting Started
 
-First, run the development server:
+1. Clone the repository:
+   ```bash
+   git clone https://github.com/yourusername/ai-chat-platform.git
+   ```
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+2. Install dependencies:
+   ```bash
+   npm install
+   ```
+
+3. Create a `.env.local` file with your API keys:
+   ```env
+   ANTHROPIC_API_KEY=your_key_here
+   OPENAI_API_KEY=your_key_here
+   GOOGLE_API_KEY=your_key_here
+   ```
+
+4. Run the development server:
+   ```bash
+   npm run dev
+   ```
+
+5. Open [http://localhost:3000](http://localhost:3000) in your browser.
+
+## Project Structure
+
+```
+├── app/
+│   ├── page.tsx           # Landing page
+│   ├── chat/
+│   │   └── page.tsx      # Chat demo page
+│   └── api/              # API routes
+├── components/           # React components
+├── lib/                 # Utility functions
+├── types/               # TypeScript types
+└── public/             # Static assets
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Environment Variables
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Required environment variables:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- `ANTHROPIC_API_KEY`: Your Anthropic API key
+- `OPENAI_API_KEY`: Your OpenAI API key
+- `GOOGLE_API_KEY`: Your Google AI API key
 
-## Learn More
+Optional environment variables:
 
-To learn more about Next.js, take a look at the following resources:
+- `NEXT_PUBLIC_DEFAULT_PROVIDER`: Default AI provider
+- `NEXT_PUBLIC_MAX_TOKENS`: Maximum tokens per response
+- `NEXT_PUBLIC_TEMPERATURE`: Response temperature
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Contributing
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+1. Fork the repository
+2. Create your feature branch (`git checkout -b feature/amazing-feature`)
+3. Commit your changes (`git commit -m 'Add some amazing feature'`)
+4. Push to the branch (`git push origin feature/amazing-feature`)
+5. Open a Pull Request
 
-## Deploy on Vercel
+## License
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Acknowledgments
+
+- Next.js team for the amazing framework
+- Vercel for the hosting platform
+- AI providers for their powerful APIs

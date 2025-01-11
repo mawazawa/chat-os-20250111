@@ -1,106 +1,100 @@
 'use client'
 
-import React, { useEffect, useRef, useState } from 'react'
-import { motion, useDragControls } from 'framer-motion'
-import * as pdfjsLib from 'pdfjs-dist'
-import { PDFDocumentProxy } from 'pdfjs-dist/types/src/display/api'
-import { ChevronLeft, ChevronRight, Move, X } from 'lucide-react'
+import { useState } from 'react';
+import { Document, Page, pdfjs } from 'react-pdf';
+import 'react-pdf/dist/esm/Page/AnnotationLayer.css';
+import 'react-pdf/dist/esm/Page/TextLayer.css';
 
-pdfjsLib.GlobalWorkerOptions.workerSrc = `//cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.js`
+// Set up the worker for PDF.js
+pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.js`;
 
 interface PDFViewerProps {
-  file: File
-  onClose: () => void
+  url: string;
+  initialPage?: number;
 }
 
-export function PDFViewer({ file, onClose }: PDFViewerProps) {
-  const canvasRef = useRef<HTMLCanvasElement>(null)
-  const [numPages, setNumPages] = useState(0)
-  const [currentPage, setCurrentPage] = useState(1)
-  const [pdfDoc, setPdfDoc] = useState<PDFDocumentProxy | null>(null)
-  const dragControls = useDragControls()
+export function PDFViewer({ url, initialPage = 1 }: PDFViewerProps) {
+  const [numPages, setNumPages] = useState<number | null>(null);
+  const [pageNumber, setPageNumber] = useState(initialPage);
+  const [scale, setScale] = useState(1.0);
+  const [error, setError] = useState<Error | null>(null);
 
-  useEffect(() => {
-    const loadPDF = async () => {
-      try {
-        const arrayBuffer = await file.arrayBuffer()
-        const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise
-        setPdfDoc(pdf)
-        setNumPages(pdf.numPages)
-      } catch (error) {
-        console.error('Error loading PDF:', error)
-      }
-    }
+  function onDocumentLoadSuccess({ numPages }: { numPages: number }) {
+    setNumPages(numPages);
+  }
 
-    loadPDF()
-  }, [file])
-
-  useEffect(() => {
-    const renderPage = async () => {
-      if (pdfDoc && canvasRef.current) {
-        const page = await pdfDoc.getPage(currentPage)
-        const viewport = page.getViewport({ scale: 1.5 })
-        const canvas = canvasRef.current
-        const context = canvas.getContext('2d')
-
-        canvas.height = viewport.height
-        canvas.width = viewport.width
-
-        await page.render({
-          canvasContext: context!,
-          viewport: viewport
-        }).promise
-      }
-    }
-
-    renderPage()
-  }, [pdfDoc, currentPage])
+  function onDocumentLoadError(error: Error) {
+    console.error('Error loading PDF:', error);
+    setError(error);
+  }
 
   return (
-    <motion.div
-      drag
-      dragControls={dragControls}
-      dragMomentum={false}
-      className="bg-gray-800 rounded-lg overflow-hidden shadow-lg max-w-3xl w-full"
-    >
-      <div className="flex justify-between items-center p-4 bg-gray-700 cursor-move"
-           onPointerDown={(e) => dragControls.start(e)}
-      >
-        <span className="text-white flex items-center">
-          <Move className="w-5 h-5 mr-2" />
-          {file.name} - Page {currentPage} of {numPages}
-        </span>
-        <button
-          onClick={onClose}
-          className="text-white hover:text-gray-300"
-        >
-          <X className="w-6 h-6" />
-        </button>
-      </div>
-      <div className="p-4">
-        <canvas ref={canvasRef} className="w-full" />
-      </div>
-      {numPages > 1 && (
-        <div className="flex justify-between items-center p-4 bg-gray-700">
-          <button
-            onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
-            disabled={currentPage === 1}
-            className="p-2 bg-blue-500 text-white rounded disabled:opacity-50"
-            aria-label="Previous page"
-          >
-            <ChevronLeft className="w-6 h-6" />
-          </button>
-          <button
-            onClick={() => setCurrentPage(prev => Math.min(prev + 1, numPages))}
-            disabled={currentPage === numPages}
-            className="p-2 bg-blue-500 text-white rounded disabled:opacity-50"
-            aria-label="Next page"
-          >
-            <ChevronRight className="w-6 h-6" />
-          </button>
+    <div className="flex flex-col items-center w-full max-w-4xl mx-auto p-4">
+      {error ? (
+        <div className="text-red-500">
+          Error loading PDF: {error.message}
         </div>
+      ) : (
+        <>
+          <div className="flex gap-4 mb-4">
+            <button
+              onClick={() => setPageNumber(prev => Math.max(1, prev - 1))}
+              disabled={pageNumber <= 1}
+              className="px-4 py-2 bg-blue-500 text-white rounded disabled:opacity-50"
+            >
+              Previous
+            </button>
+            <span className="flex items-center">
+              Page {pageNumber} of {numPages || '--'}
+            </span>
+            <button
+              onClick={() => setPageNumber(prev => numPages ? Math.min(numPages, prev + 1) : prev)}
+              disabled={numPages === null || pageNumber >= numPages}
+              className="px-4 py-2 bg-blue-500 text-white rounded disabled:opacity-50"
+            >
+              Next
+            </button>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setScale(prev => Math.max(0.5, prev - 0.1))}
+                className="px-4 py-2 bg-gray-200 rounded"
+              >
+                -
+              </button>
+              <span>{Math.round(scale * 100)}%</span>
+              <button
+                onClick={() => setScale(prev => Math.min(2, prev + 0.1))}
+                className="px-4 py-2 bg-gray-200 rounded"
+              >
+                +
+              </button>
+            </div>
+          </div>
+          <div className="border rounded-lg p-4 bg-white shadow-lg">
+            <Document
+              file={url}
+              onLoadSuccess={onDocumentLoadSuccess}
+              onLoadError={onDocumentLoadError}
+              loading={
+                <div className="flex items-center justify-center h-96">
+                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
+                </div>
+              }
+            >
+              <Page
+                pageNumber={pageNumber}
+                scale={scale}
+                loading={
+                  <div className="flex items-center justify-center h-96">
+                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
+                  </div>
+                }
+              />
+            </Document>
+          </div>
+        </>
       )}
-    </motion.div>
-  )
+    </div>
+  );
 }
 

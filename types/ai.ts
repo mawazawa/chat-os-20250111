@@ -1,8 +1,9 @@
-export type AIProvider = "openai" | "anthropic" | "gemini" | "perplexity";
+import { ToolCall } from './tools';
+
+export type AIProvider = 'openai' | 'anthropic' | 'gemini';
 
 export interface AIConfig {
-  provider: AIProvider;
-  apiKey?: string;
+  provider?: AIProvider;
   model?: string;
   temperature?: number;
   maxTokens?: number;
@@ -11,14 +12,10 @@ export interface AIConfig {
   frequencyPenalty?: number;
 }
 
-export interface AIMessage {
-  role: "user" | "assistant" | "system";
-  content: string;
-}
-
 export interface AIResponse {
   text: string;
-  metadata?: {
+  toolCalls?: ToolCall[];
+  metadata: {
     usage?: {
       promptTokens: number;
       completionTokens: number;

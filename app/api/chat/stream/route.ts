@@ -4,7 +4,7 @@ import { AIConfig } from '@/types/ai';
 import { headers } from 'next/headers';
 
 export const runtime = 'edge';
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 export async function POST(req: Request) {
   const headersList = headers();
@@ -19,9 +19,15 @@ export async function POST(req: Request) {
     // Validate request
     if (!message) {
       console.log('❌ Missing message in request');
-      return NextResponse.json(
-        { error: 'Message is required' },
-        { status: 400 }
+      return new Response(
+        `data: ${JSON.stringify({ error: 'Message is required', done: true })}\n\n`,
+        {
+          headers: {
+            'Content-Type': 'text/event-stream',
+            'Cache-Control': 'no-cache',
+            'Connection': 'keep-alive',
+          },
+        }
       );
     }
 
@@ -38,7 +44,7 @@ export async function POST(req: Request) {
     const encoder = new TextEncoder();
 
     // Start streaming response
-    console.log('🚀 Starting stream');
+    console.log('🚀 Starting stream with config:', config);
 
     // Handle the streaming in a separate async context
     (async () => {
@@ -47,7 +53,9 @@ export async function POST(req: Request) {
           ...config as Partial<AIConfig>,
           maxTokens: config?.maxTokens ?? 1000,
           onToken: async (token: string) => {
-            await writer.write(encoder.encode(`data: ${JSON.stringify({ token })}\n\n`));
+            await writer.write(
+              encoder.encode(`data: ${JSON.stringify({ token })}\n\n`)
+            );
           }
         });
 
@@ -57,10 +65,13 @@ export async function POST(req: Request) {
         );
       } catch (error) {
         console.error('❌ Streaming Error:', error);
+        const errorMessage = error instanceof Error ? error.message : 'Stream failed';
+        console.error('Error details:', errorMessage);
+
         await writer.write(
           encoder.encode(
             `data: ${JSON.stringify({
-              error: error instanceof Error ? error.message : 'Stream failed',
+              error: errorMessage,
               done: true
             })}\n\n`
           )
@@ -79,12 +90,18 @@ export async function POST(req: Request) {
     });
   } catch (error) {
     console.error('❌ API Error:', error);
-    return NextResponse.json(
-      {
+    return new Response(
+      `data: ${JSON.stringify({
         error: error instanceof Error ? error.message : 'Failed to process message',
-        timestamp: new Date().toISOString(),
-      },
-      { status: 500 }
+        done: true
+      })}\n\n`,
+      {
+        headers: {
+          'Content-Type': 'text/event-stream',
+          'Cache-Control': 'no-cache',
+          'Connection': 'keep-alive',
+        },
+      }
     );
   }
 }

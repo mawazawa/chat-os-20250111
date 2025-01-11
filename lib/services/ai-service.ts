@@ -1,4 +1,5 @@
 import { AIConfig, AIProvider, AIResponse } from '@/types/ai';
+import { ToolCall } from '@/types/tools';
 import OpenAI from 'openai';
 import Anthropic from '@anthropic-ai/sdk';
 import { GoogleGenerativeAI } from '@google/generative-ai';
@@ -296,28 +297,121 @@ export class AIService {
     message: string,
     config: Partial<AIConfig>
   ): Promise<AIResponse> {
-    console.log('🔄 Processing Anthropic request...');
+    console.log('Handling Anthropic request with model:', process.env.NEXT_PUBLIC_ANTHROPIC_MODEL);
 
-    const completion = await anthropic.messages.create({
-      model: config.model || process.env.NEXT_PUBLIC_ANTHROPIC_MODEL || 'claude-2',
-      messages: [{ role: 'user', content: message }],
-      max_tokens: config.maxTokens ?? this.defaultConfig.maxTokens,
-      temperature: config.temperature ?? this.defaultConfig.temperature,
-    });
-
-    const inputTokens = completion.usage?.input_tokens ?? 0;
-    const outputTokens = completion.usage?.output_tokens ?? 0;
-
-    return {
-      text: completion.content[0].text,
-      metadata: {
-        usage: {
-          totalTokens: inputTokens + outputTokens,
-          promptTokens: inputTokens,
-          completionTokens: outputTokens,
+    try {
+      const response = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': process.env.ANTHROPIC_API_KEY as string,
+          'anthropic-version': '2023-06-01',
         },
-      },
-    };
+        body: JSON.stringify({
+          model: process.env.NEXT_PUBLIC_ANTHROPIC_MODEL,
+          max_tokens: config.maxTokens || 1000,
+          messages: [{ role: 'user', content: message }],
+          stream: false,
+          temperature: config.temperature ?? this.defaultConfig.temperature,
+          tools: [
+            {
+              type: 'function',
+              function: {
+                name: 'viewPDF',
+                description: 'View a PDF document',
+                parameters: {
+                  type: 'object',
+                  properties: {
+                    url: {
+                      type: 'string',
+                      description: 'URL of the PDF to view',
+                    },
+                    page: {
+                      type: 'number',
+                      description: 'Page number to view (optional)',
+                    },
+                  },
+                  required: ['url'],
+                },
+              },
+            },
+            {
+              type: 'function',
+              function: {
+                name: 'canvas',
+                description: 'Draw on a canvas',
+                parameters: {
+                  type: 'object',
+                  properties: {
+                    width: {
+                      type: 'number',
+                      description: 'Width of the canvas',
+                    },
+                    height: {
+                      type: 'number',
+                      description: 'Height of the canvas',
+                    },
+                    operations: {
+                      type: 'array',
+                      items: {
+                        type: 'object',
+                        properties: {
+                          type: {
+                            type: 'string',
+                            enum: ['draw', 'text', 'image'],
+                          },
+                          data: {
+                            type: 'object',
+                          },
+                        },
+                      },
+                    },
+                  },
+                  required: ['width', 'height', 'operations'],
+                },
+              },
+            },
+          ],
+        }),
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        console.error('Anthropic API error:', errorData);
+        throw new Error(`Anthropic API error: ${JSON.stringify(errorData)}`);
+      }
+
+      const data = await response.json();
+      console.log('Anthropic response:', data);
+
+      // Extract tool calls from the response
+      const toolCalls = data.content
+        .filter((content: any) => content.type === 'tool_calls')
+        .map((content: any) => ({
+          tool: content.tool_calls[0].function,
+          parameters: JSON.parse(content.tool_calls[0].function.arguments),
+        }));
+
+      return {
+        text: data.content
+          .filter((content: any) => content.type === 'text')
+          .map((content: any) => content.text)
+          .join(''),
+        toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
+        metadata: {
+          usage: {
+            totalTokens: (data.usage?.input_tokens || 0) + (data.usage?.output_tokens || 0),
+            promptTokens: data.usage?.input_tokens || 0,
+            completionTokens: data.usage?.output_tokens || 0,
+          },
+          latency: 0,
+          timestamp: Date.now(),
+        },
+      };
+    } catch (error) {
+      console.error('Error in handleAnthropicRequest:', error);
+      throw error;
+    }
   }
 
   private async handleAnthropicStreamingRequest(
@@ -327,38 +421,85 @@ export class AIService {
   ): Promise<AIResponse> {
     console.log('🔄 Processing Anthropic streaming request...');
 
-    const response = await anthropic.messages.create({
-      model: config.model || process.env.NEXT_PUBLIC_ANTHROPIC_MODEL || 'claude-2',
-      messages: [{ role: 'user', content: message }],
-      max_tokens: config.maxTokens ?? this.defaultConfig.maxTokens,
-      temperature: config.temperature ?? this.defaultConfig.temperature,
-    });
-
-    // Since Anthropic's streaming is not directly supported in the same way,
-    // we'll simulate streaming by splitting the response
-    const text = response.content[0].text;
-    const chunks = text.split(' ');
-    let fullText = '';
-
-    for (const chunk of chunks) {
-      fullText += chunk + ' ';
-      if (config.onToken) {
-        await config.onToken(chunk + ' ');
-      }
-      // Add a small delay to simulate streaming
-      await new Promise(resolve => setTimeout(resolve, 50));
-    }
-
-    return {
-      text: fullText.trim(),
-      metadata: {
-        usage: {
-          totalTokens: (response.usage?.input_tokens ?? 0) + (response.usage?.output_tokens ?? 0),
-          promptTokens: response.usage?.input_tokens ?? 0,
-          completionTokens: response.usage?.output_tokens ?? 0,
+    try {
+      const response = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': process.env.ANTHROPIC_API_KEY as string,
+          'anthropic-version': '2023-06-01',
         },
-      },
-    };
+        body: JSON.stringify({
+          model: process.env.NEXT_PUBLIC_ANTHROPIC_MODEL,
+          max_tokens: config.maxTokens || 1000,
+          messages: [{ role: 'user', content: message }],
+          stream: true,
+          temperature: config.temperature ?? this.defaultConfig.temperature,
+        }),
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        console.error('Anthropic API error:', errorData);
+        throw new Error(`Anthropic API error: ${JSON.stringify(errorData)}`);
+      }
+
+      const reader = response.body?.getReader();
+      const decoder = new TextDecoder();
+      let fullText = '';
+      let usage = {
+        promptTokens: 0,
+        completionTokens: 0,
+        totalTokens: 0,
+      };
+
+      if (!reader) {
+        throw new Error('No reader available for streaming response');
+      }
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        const chunk = decoder.decode(value);
+        const lines = chunk.split('\n');
+
+        for (const line of lines) {
+          if (line.startsWith('data: ')) {
+            try {
+              const data = JSON.parse(line.slice(5));
+              console.log('Streaming data:', data);
+              if (data.type === 'content_block_delta') {
+                const text = data.delta?.text || '';
+                fullText += text;
+                if (config.onToken) {
+                  await config.onToken(text);
+                }
+              } else if (data.type === 'message_stop') {
+                usage = {
+                  promptTokens: data.usage?.input_tokens || 0,
+                  completionTokens: data.usage?.output_tokens || 0,
+                  totalTokens: (data.usage?.input_tokens || 0) + (data.usage?.output_tokens || 0),
+                };
+              }
+            } catch (e) {
+              console.error('Error parsing SSE data:', e);
+            }
+          }
+        }
+      }
+
+      return {
+        text: fullText.trim(),
+        metadata: {
+          usage,
+          timestamp: Date.now(),
+        },
+      };
+    } catch (error) {
+      console.error('Error in handleAnthropicStreamingRequest:', error);
+      throw error;
+    }
   }
 
   private async handleGeminiRequest(
