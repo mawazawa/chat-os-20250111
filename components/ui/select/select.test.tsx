@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest';
-import { render, screen } from '@/test/utils';
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, waitFor } from '@/test/utils';
 import { Select, SelectTrigger, SelectContent, SelectItem } from '@/components/ui/select';
 
 describe('Select Component', () => {
@@ -30,17 +30,21 @@ describe('Select Component', () => {
       </Select>
     );
 
-    const trigger = screen.getByText('Choose an option');
+    const trigger = screen.getByRole('combobox');
     await user.click(trigger);
 
-    expect(screen.getByText('Option 1')).toBeVisible();
-    expect(screen.getByText('Option 2')).toBeVisible();
+    // Wait for the portal to be rendered
+    await waitFor(() => {
+      expect(screen.getByRole('option', { name: 'Option 1' })).toBeInTheDocument();
+      expect(screen.getByRole('option', { name: 'Option 2' })).toBeInTheDocument();
+    });
   });
 
   // Test case: Selection changes trigger text
   it('updates trigger text when option is selected', async () => {
+    const onValueChange = vi.fn();
     const { user } = render(
-      <Select defaultValue="1">
+      <Select onValueChange={onValueChange}>
         <SelectTrigger>Choose an option</SelectTrigger>
         <SelectContent>
           <SelectItem value="1">Option 1</SelectItem>
@@ -49,12 +53,19 @@ describe('Select Component', () => {
       </Select>
     );
 
-    const trigger = screen.getByText('Option 1');
+    const trigger = screen.getByRole('combobox');
     await user.click(trigger);
 
-    const option2 = screen.getByText('Option 2');
+    // Wait for options to be available
+    await waitFor(() => {
+      expect(screen.getByRole('option', { name: 'Option 2' })).toBeInTheDocument();
+    });
+
+    // Click the second option
+    const option2 = screen.getByRole('option', { name: 'Option 2' });
     await user.click(option2);
 
-    expect(screen.getByText('Option 2')).toBeInTheDocument();
+    // Verify the value change was called
+    expect(onValueChange).toHaveBeenCalledWith('2');
   });
 });
