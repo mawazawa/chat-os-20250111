@@ -1,43 +1,23 @@
-export type AIProvider =
-  | 'openai'
-  | 'anthropic'
-  | 'gemini'
-  | 'perplexity'
-  | 'grok'
-  | 'groq'
-  | 'llama';
-
-export interface AIMessage {
-  role: 'user' | 'assistant' | 'system';
-  content: string;
-  timestamp: number;
-  provider?: AIProvider;
-  metadata?: {
-    model?: string;
-    temperature?: number;
-    maxTokens?: number;
-    topP?: number;
-    presencePenalty?: number;
-    frequencyPenalty?: number;
-    [key: string]: any;
-  };
-}
+export type AIProvider = "openai" | "anthropic" | "gemini" | "perplexity";
 
 export interface AIConfig {
   provider: AIProvider;
-  model: string;
+  apiKey?: string;
+  model?: string;
   temperature?: number;
   maxTokens?: number;
   topP?: number;
   presencePenalty?: number;
   frequencyPenalty?: number;
-  systemPrompt?: string;
+}
+
+export interface AIMessage {
+  role: "user" | "assistant" | "system";
+  content: string;
 }
 
 export interface AIResponse {
-  message: string;
-  provider: AIProvider;
-  model: string;
+  text: string;
   metadata?: {
     usage?: {
       promptTokens: number;
@@ -45,6 +25,6 @@ export interface AIResponse {
       totalTokens: number;
     };
     latency?: number;
-    [key: string]: any;
+    timestamp?: number;
   };
 }

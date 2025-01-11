@@ -2,7 +2,6 @@ import { AIConfig, AIProvider, AIResponse } from '@/types/ai';
 import OpenAI from 'openai';
 import Anthropic from '@anthropic-ai/sdk';
 import { GoogleGenerativeAI } from '@google/generative-ai';
-import { PerplexityAI } from '@perplexity/sdk';
 
 // Custom error class for AI service errors
 export class AIServiceError extends Error {
@@ -22,13 +21,12 @@ export class AIService {
   private defaultConfig: Partial<AIConfig>;
 
   private constructor() {
-    // Initialize with detailed logging for educational purposes
     console.log('🚀 Initializing AIService...');
 
     this.providers = new Map();
     this.defaultConfig = {
-      temperature: 0.7,
-      maxTokens: 1000,
+      temperature: parseFloat(process.env.NEXT_PUBLIC_TEMPERATURE || '0.7'),
+      maxTokens: parseInt(process.env.NEXT_PUBLIC_MAX_TOKENS || '1000', 10),
       topP: 1,
       presencePenalty: 0,
       frequencyPenalty: 0,
@@ -52,10 +50,16 @@ export class AIService {
       // Initialize OpenAI
       if (process.env.OPENAI_API_KEY) {
         console.log('🔄 Initializing OpenAI provider...');
-        this.providers.set('openai', new OpenAI({
+        const openaiConfig: any = {
           apiKey: process.env.OPENAI_API_KEY,
-          organization: process.env.OPENAI_ORG_ID,
-        }));
+        };
+
+        // Only add organization if it exists
+        if (process.env.OPENAI_ORG_ID) {
+          openaiConfig.organization = process.env.OPENAI_ORG_ID;
+        }
+
+        this.providers.set('openai', new OpenAI(openaiConfig));
         console.log('✅ OpenAI provider initialized');
       } else {
         console.warn('⚠️ OpenAI API key not found');
@@ -81,7 +85,6 @@ export class AIService {
         console.warn('⚠️ Google API key not found');
       }
 
-      // Log available providers
       console.log('📊 Available providers:', Array.from(this.providers.keys()));
     } catch (error) {
       console.error('❌ Error initializing providers:', error);
@@ -96,7 +99,6 @@ export class AIService {
     console.log('🎯 Generating response...', { message, config });
     const startTime = Date.now();
 
-    // Determine provider with fallback chain
     const provider = config.provider ||
       (process.env.NEXT_PUBLIC_DEFAULT_PROVIDER as AIProvider) ||
       'openai';
@@ -127,7 +129,6 @@ export class AIService {
           throw new AIServiceError(`Provider ${provider} not implemented`, provider);
       }
 
-      // Add performance metadata
       const latency = Date.now() - startTime;
       response.metadata = {
         ...response.metadata,
@@ -138,27 +139,16 @@ export class AIService {
       console.log('✅ Response generated successfully', {
         provider,
         latency,
-        model: response.model,
       });
 
       return response;
     } catch (error: unknown) {
       console.error(`❌ Error with ${provider}:`, error);
-
-      // Type guard for Error objects
-      if (error instanceof Error) {
-        throw new AIServiceError(
-          `Failed to generate response with ${provider}: ${error.message}`,
-          provider,
-          error
-        );
-      } else {
-        throw new AIServiceError(
-          `Failed to generate response with ${provider}`,
-          provider,
-          error
-        );
-      }
+      throw new AIServiceError(
+        `Failed to generate response with ${provider}: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        provider,
+        error
+      );
     }
   }
 
@@ -170,25 +160,22 @@ export class AIService {
     console.log('🔄 Processing OpenAI request...');
 
     const completion = await openai.chat.completions.create({
-      model: config.model || 'gpt-3.5-turbo',
+      model: config.model || process.env.NEXT_PUBLIC_OPENAI_MODEL || 'gpt-3.5-turbo',
       messages: [{ role: 'user', content: message }],
-      temperature: config.temperature || this.defaultConfig.temperature,
-      max_tokens: config.maxTokens || this.defaultConfig.maxTokens,
-      top_p: config.topP || this.defaultConfig.topP,
-      presence_penalty: config.presencePenalty || this.defaultConfig.presencePenalty,
-      frequency_penalty: config.frequencyPenalty || this.defaultConfig.frequencyPenalty,
+      temperature: config.temperature ?? this.defaultConfig.temperature,
+      max_tokens: config.maxTokens ?? this.defaultConfig.maxTokens,
+      top_p: config.topP ?? this.defaultConfig.topP,
+      presence_penalty: config.presencePenalty ?? this.defaultConfig.presencePenalty,
+      frequency_penalty: config.frequencyPenalty ?? this.defaultConfig.frequencyPenalty,
     });
 
-    // Handle potential null content
     const content = completion.choices[0].message.content;
     if (!content) {
       throw new Error('OpenAI returned null response');
     }
 
     return {
-      message: content,
-      provider: 'openai',
-      model: config.model || 'gpt-3.5-turbo',
+      text: content,
       metadata: {
         usage: {
           promptTokens: completion.usage?.prompt_tokens || 0,
@@ -207,21 +194,22 @@ export class AIService {
     console.log('🔄 Processing Anthropic request...');
 
     const completion = await anthropic.messages.create({
-      model: config.model || 'claude-2',
+      model: config.model || process.env.NEXT_PUBLIC_ANTHROPIC_MODEL || 'claude-2',
       messages: [{ role: 'user', content: message }],
-      max_tokens: config.maxTokens,
-      temperature: config.temperature,
+      max_tokens: config.maxTokens ?? this.defaultConfig.maxTokens,
+      temperature: config.temperature ?? this.defaultConfig.temperature,
     });
 
+    const inputTokens = completion.usage?.input_tokens ?? 0;
+    const outputTokens = completion.usage?.output_tokens ?? 0;
+
     return {
-      message: completion.content[0].text,
-      provider: 'anthropic',
-      model: config.model || 'claude-2',
+      text: completion.content[0].text,
       metadata: {
         usage: {
-          totalTokens: completion.usage?.input_tokens + completion.usage?.output_tokens,
-          promptTokens: completion.usage?.input_tokens,
-          completionTokens: completion.usage?.output_tokens,
+          totalTokens: inputTokens + outputTokens,
+          promptTokens: inputTokens,
+          completionTokens: outputTokens,
         },
       },
     };
@@ -234,16 +222,16 @@ export class AIService {
   ): Promise<AIResponse> {
     console.log('🔄 Processing Gemini request...');
 
-    const model = genAI.getGenerativeModel({ model: config.model || 'gemini-pro' });
+    const model = genAI.getGenerativeModel({
+      model: config.model || process.env.NEXT_PUBLIC_GEMINI_MODEL || 'gemini-pro'
+    });
+
     const result = await model.generateContent(message);
     const response = await result.response;
 
     return {
-      message: response.text(),
-      provider: 'gemini',
-      model: config.model || 'gemini-pro',
+      text: response.text(),
       metadata: {
-        // Add Gemini-specific metadata when available
         timestamp: Date.now(),
       },
     };
