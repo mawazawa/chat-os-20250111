@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from 'react';
 import { AIProvider } from '@/types/ai';
 import { format } from 'date-fns';
 import { ToolCall } from '@/types/tools';
-import { ToolRenderer } from './ToolRenderer';
+import ToolRenderer from './ToolRenderer';
 
 interface Message {
   role: 'user' | 'assistant';
@@ -303,7 +303,7 @@ export function StreamingChatWindow({
                     {message.content}
                     {message.toolCalls?.map((toolCall, toolIndex) => (
                       <div key={toolIndex} className="mt-4">
-                        <ToolRenderer toolCall={toolCall} />
+                        <ToolRenderer tool={toolCall} />
                       </div>
                     ))}
                   </div>

@@ -2,12 +2,34 @@
 
 import { useEffect, useRef } from 'react';
 
-interface CanvasOperation {
+export interface CanvasOperation {
   type: 'draw' | 'text' | 'image';
-  data: any;
+  data: DrawData | TextData | ImageData;
 }
 
-interface CanvasProps {
+interface DrawData {
+  path: Array<{ x: number; y: number }>;
+  color: string;
+  width: number;
+}
+
+interface TextData {
+  text: string;
+  x: number;
+  y: number;
+  font: string;
+  color: string;
+}
+
+interface ImageData {
+  src: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface CanvasProps {
   width: number;
   height: number;
   operations: CanvasOperation[];
@@ -26,81 +48,51 @@ export default function Canvas({ width, height, operations }: CanvasProps) {
     // Clear canvas
     ctx.clearRect(0, 0, width, height);
 
-    // Execute operations
+    // Process each operation
     operations.forEach(operation => {
       switch (operation.type) {
-        case 'draw':
-          handleDrawOperation(ctx, operation.data);
+        case 'draw': {
+          const data = operation.data as DrawData;
+          if (data.path.length < 2) return;
+
+          ctx.beginPath();
+          ctx.strokeStyle = data.color;
+          ctx.lineWidth = data.width;
+          ctx.moveTo(data.path[0].x, data.path[0].y);
+
+          for (let i = 1; i < data.path.length; i++) {
+            ctx.lineTo(data.path[i].x, data.path[i].y);
+          }
+
+          ctx.stroke();
           break;
-        case 'text':
-          handleTextOperation(ctx, operation.data);
+        }
+        case 'text': {
+          const data = operation.data as TextData;
+          ctx.font = data.font;
+          ctx.fillStyle = data.color;
+          ctx.fillText(data.text, data.x, data.y);
           break;
-        case 'image':
-          handleImageOperation(ctx, operation.data);
+        }
+        case 'image': {
+          const data = operation.data as ImageData;
+          const img = new Image();
+          img.src = data.src;
+          img.onload = () => {
+            ctx.drawImage(img, data.x, data.y, data.width, data.height);
+          };
           break;
+        }
       }
     });
   }, [width, height, operations]);
-
-  function handleDrawOperation(ctx: CanvasRenderingContext2D, data: any) {
-    const { path, strokeStyle = 'black', lineWidth = 2 } = data;
-
-    if (!path || path.length < 2) return;
-
-    ctx.beginPath();
-    ctx.strokeStyle = strokeStyle;
-    ctx.lineWidth = lineWidth;
-
-    ctx.moveTo(path[0].x, path[0].y);
-    for (let i = 1; i < path.length; i++) {
-      ctx.lineTo(path[i].x, path[i].y);
-    }
-
-    ctx.stroke();
-  }
-
-  function handleTextOperation(ctx: CanvasRenderingContext2D, data: any) {
-    const {
-      text,
-      x,
-      y,
-      font = '16px Arial',
-      fillStyle = 'black',
-      textAlign = 'left',
-      textBaseline = 'top'
-    } = data;
-
-    ctx.font = font;
-    ctx.fillStyle = fillStyle;
-    ctx.textAlign = textAlign as CanvasTextAlign;
-    ctx.textBaseline = textBaseline as CanvasTextBaseline;
-    ctx.fillText(text, x, y);
-  }
-
-  async function handleImageOperation(ctx: CanvasRenderingContext2D, data: any) {
-    const { src, x, y, width, height } = data;
-
-    if (!src) return;
-
-    try {
-      const img = new Image();
-      img.src = src;
-      await new Promise((resolve, reject) => {
-        img.onload = resolve;
-        img.onerror = reject;
-      });
-      ctx.drawImage(img, x, y, width, height);
-    } catch (error) {
-      console.error('Error loading image:', error);
-    }
-  }
 
   return (
     <canvas
       ref={canvasRef}
       width={width}
       height={height}
-      className="border rounded-lg bg-white shadow-lg"
+      className="border rounded-lg"
     />
   );
 }

@@ -1,6 +1,6 @@
 import { ToolCall } from './tools';
 
-export type AIProvider = 'openai' | 'anthropic' | 'gemini';
+export type AIProvider = "anthropic" | "openai" | "gemini" | "perplexity";
 
 export interface AIConfig {
   provider?: AIProvider;

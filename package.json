@@ -30,7 +30,8 @@
     "react-dropzone": "^14.3.5",
     "react-pdf": "^9.2.1",
     "tailwind-merge": "^2.6.0",
-    "tailwindcss-animate": "^1.0.7"
+    "tailwindcss-animate": "^1.0.7",
+    "vercel": "^39.2.6"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^6.6.3",

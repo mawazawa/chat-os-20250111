@@ -8,54 +8,23 @@ export interface Tool {
   };
 }
 
-export interface PDFViewerTool extends Tool {
+export interface PDFViewerTool {
   name: 'viewPDF';
   parameters: {
-    type: 'object';
-    properties: {
-      url: {
-        type: 'string';
-        description: 'URL of the PDF to view';
-      };
-      page?: {
-        type: 'number';
-        description: 'Page number to view (optional)';
-      };
-    };
-    required: ['url'];
+    url: string;
+    page?: number;
   };
 }
 
-export interface CanvasTool extends Tool {
+export interface CanvasTool {
   name: 'canvas';
   parameters: {
-    type: 'object';
-    properties: {
-      width: {
-        type: 'number';
-        description: 'Width of the canvas';
-      };
-      height: {
-        type: 'number';
-        description: 'Height of the canvas';
-      };
-      operations: {
-        type: 'array';
-        items: {
-          type: 'object';
-          properties: {
-            type: {
-              type: 'string';
-              enum: ['draw', 'text', 'image'];
-            };
-            data: {
-              type: 'object';
-            };
-          };
-        };
-      };
-    };
-    required: ['width', 'height', 'operations'];
+    width: number;
+    height: number;
+    operations: Array<{
+      type: string;
+      data: any;
+    }>;
   };
 }
 

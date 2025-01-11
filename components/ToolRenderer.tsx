@@ -1,39 +1,42 @@
 'use client';
 
-import { ToolCall } from '@/types/tools';
-import { PDFViewer } from './PDFViewer';
 import dynamic from 'next/dynamic';
+import { ToolCall, PDFViewerTool, CanvasTool } from '@/types/tools';
+import type { PDFViewerProps } from './PDFViewer';
+import type { CanvasProps } from './Canvas';
 
-// Dynamically import Canvas with no SSR
-const Canvas = dynamic(() => import('./Canvas'), { ssr: false });
+const PDFViewer = dynamic<PDFViewerProps>(() => import('./PDFViewer'), { ssr: false });
+const Canvas = dynamic<CanvasProps>(() => import('./Canvas'), { ssr: false });
 
 interface ToolRendererProps {
-  toolCall: ToolCall;
+  tool: ToolCall;
 }
 
-export function ToolRenderer({ toolCall }: ToolRendererProps) {
-  const { tool, parameters } = toolCall;
-
-  switch (tool.name) {
-    case 'viewPDF':
+export default function ToolRenderer({ tool }: ToolRendererProps) {
+  switch (tool.tool.name) {
+    case 'viewPDF': {
+      const pdfTool = tool.tool as PDFViewerTool;
       return (
         <PDFViewer
-          url={parameters.url}
-          initialPage={parameters.page}
+          url={tool.parameters.url}
+          initialPage={tool.parameters.page}
         />
       );
-    case 'canvas':
+    }
+    case 'canvas': {
+      const canvasTool = tool.tool as CanvasTool;
       return (
         <Canvas
-          width={parameters.width}
-          height={parameters.height}
-          operations={parameters.operations}
+          width={tool.parameters.width}
+          height={tool.parameters.height}
+          operations={tool.parameters.operations}
         />
       );
+    }
     default:
       return (
         <div className="text-red-500">
-          Unknown tool: {tool.name}
+          Unknown tool type: {tool.tool.name}
         </div>
       );
   }
